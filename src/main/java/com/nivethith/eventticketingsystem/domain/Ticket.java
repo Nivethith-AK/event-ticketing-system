@@ -2,6 +2,19 @@ package com.nivethith.eventticketingsystem.domain;
 
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+
+@JsonTypeInfo(
+        use = JsonTypeInfo.Id.NAME,
+        include = JsonTypeInfo.As.PROPERTY,
+        property = "ticketType"
+)
+@JsonSubTypes({
+        @JsonSubTypes.Type(value = StandardTicket.class, name = "STANDARD"),
+        @JsonSubTypes.Type(value = VipTicket.class, name = "VIP"),
+        @JsonSubTypes.Type(value = ConcessionTicket.class, name = "CONCESSION")
+})
 public abstract class Ticket {
 
     private Long id;

@@ -3,6 +3,8 @@ package com.nivethith.eventticketingsystem.application;
 import com.nivethith.eventticketingsystem.domain.Event;
 import com.nivethith.eventticketingsystem.domain.Venue;
 import com.nivethith.eventticketingsystem.storage.EventStore;
+import com.nivethith.eventticketingsystem.errors.ResourceNotFoundException;
+import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -54,7 +56,7 @@ public class EventManagement {
 
         return eventStore.findById(id)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Event not found with ID: " + id
                         )
                 );
@@ -67,7 +69,7 @@ public class EventManagement {
     public void deleteEvent(Long id) {
 
         if (!eventStore.deleteById(id)) {
-            throw new IllegalArgumentException(
+            throw new ResourceNotFoundException(
                     "Event not found with ID: " + id
             );
         }
@@ -76,20 +78,20 @@ public class EventManagement {
     private void validateEvent(Event event) {
 
         if (event == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Event information is required."
             );
         }
 
         if (event.getName() == null ||
                 event.getName().isBlank()) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Event name is required."
             );
         }
 
         if (event.getEventDate() == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Event date is required."
             );
         }

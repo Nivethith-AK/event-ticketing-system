@@ -4,6 +4,9 @@ import com.nivethith.eventticketingsystem.domain.Attendee;
 import com.nivethith.eventticketingsystem.domain.Event;
 import com.nivethith.eventticketingsystem.domain.Ticket;
 import com.nivethith.eventticketingsystem.domain.Venue;
+import com.nivethith.eventticketingsystem.errors.ResourceNotFoundException;
+import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
+import com.nivethith.eventticketingsystem.errors.BusinessRuleViolationException;
 import com.nivethith.eventticketingsystem.pricing.TicketPricingRule;
 import com.nivethith.eventticketingsystem.storage.AttendeeStore;
 import com.nivethith.eventticketingsystem.storage.EventStore;
@@ -44,21 +47,21 @@ public class TicketPurchaseManagement {
     ) {
 
         if (ticket == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Ticket information is required."
             );
         }
 
         Event event = eventStore.findById(eventId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Event not found with ID: " + eventId
                         )
                 );
 
         Attendee attendee = attendeeStore.findById(attendeeId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Attendee not found with ID: " + attendeeId
                         )
                 );
@@ -71,7 +74,7 @@ public class TicketPurchaseManagement {
                 ticketStore.findByEventId(eventId);
 
         if (soldTickets.size() >= venue.getCapacity()) {
-            throw new IllegalStateException(
+            throw new BusinessRuleViolationException(
                     "The event is sold out. Venue capacity has been reached."
             );
         }
@@ -88,7 +91,7 @@ public class TicketPurchaseManagement {
 
         return ticketStore.findById(id)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Ticket not found with ID: " + id
                         )
                 );
@@ -101,7 +104,7 @@ public class TicketPurchaseManagement {
     public List<Ticket> findTicketsByEvent(Long eventId) {
 
         if (eventStore.findById(eventId).isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new ResourceNotFoundException(
                     "Event not found with ID: " + eventId
             );
         }
@@ -119,7 +122,7 @@ public class TicketPurchaseManagement {
     public void cancelTicket(Long id) {
 
         if (!ticketStore.deleteById(id)) {
-            throw new IllegalArgumentException(
+            throw new ResourceNotFoundException(
                     "Ticket not found with ID: " + id
             );
         }
@@ -128,7 +131,7 @@ public class TicketPurchaseManagement {
     private void validatePurchase(Event event, Ticket ticket) {
 
         if (event.getEventDate() == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "The event must have a valid date."
             );
         }
@@ -136,26 +139,26 @@ public class TicketPurchaseManagement {
         LocalDateTime currentDateTime = LocalDateTime.now(clock);
 
         if (event.getEventDate().isBefore(currentDateTime)) {
-            throw new IllegalStateException(
+            throw new BusinessRuleViolationException(
                     "Tickets cannot be purchased for past events."
             );
         }
 
         if (event.getVenue() == null) {
-            throw new IllegalStateException(
+            throw new BusinessRuleViolationException(
                     "The event must be assigned to a venue."
             );
         }
 
         if (event.getVenue().getCapacity() <= 0) {
-            throw new IllegalStateException(
+            throw new BusinessRuleViolationException(
                     "The venue has an invalid capacity."
             );
         }
 
         if (!Double.isFinite(ticket.getBasePrice()) ||
                 ticket.getBasePrice() <= 0) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Ticket base price must be greater than zero."
             );
         }

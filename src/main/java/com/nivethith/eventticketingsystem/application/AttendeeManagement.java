@@ -2,6 +2,8 @@ package com.nivethith.eventticketingsystem.application;
 
 import com.nivethith.eventticketingsystem.domain.Attendee;
 import com.nivethith.eventticketingsystem.storage.AttendeeStore;
+import com.nivethith.eventticketingsystem.errors.ResourceNotFoundException;
+import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -41,7 +43,7 @@ public class AttendeeManagement {
 
         return attendeeStore.findById(id)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Attendee not found with ID: " + id
                         )
                 );
@@ -54,7 +56,7 @@ public class AttendeeManagement {
     public void deleteAttendee(Long id) {
 
         if (!attendeeStore.deleteById(id)) {
-            throw new IllegalArgumentException(
+            throw new ResourceNotFoundException(
                     "Attendee not found with ID: " + id
             );
         }
@@ -63,14 +65,14 @@ public class AttendeeManagement {
     private void validateAttendee(Attendee attendee) {
 
         if (attendee == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Attendee information is required."
             );
         }
 
         if (attendee.getFullName() == null ||
                 attendee.getFullName().isBlank()) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Attendee name is required."
             );
         }
@@ -79,7 +81,7 @@ public class AttendeeManagement {
                 !attendee.getEmail().matches(
                         "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$"
                 )) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "A valid attendee email address is required."
             );
         }

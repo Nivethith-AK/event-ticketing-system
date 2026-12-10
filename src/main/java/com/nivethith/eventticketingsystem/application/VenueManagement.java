@@ -2,6 +2,8 @@ package com.nivethith.eventticketingsystem.application;
 
 import com.nivethith.eventticketingsystem.domain.Venue;
 import com.nivethith.eventticketingsystem.storage.VenueStore;
+import com.nivethith.eventticketingsystem.errors.ResourceNotFoundException;
+import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -36,7 +38,7 @@ public class VenueManagement {
 
         return venueStore.findById(id)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Venue not found with ID: " + id
                         )
                 );
@@ -49,7 +51,7 @@ public class VenueManagement {
     public void deleteVenue(Long id) {
 
         if (!venueStore.deleteById(id)) {
-            throw new IllegalArgumentException(
+            throw new ResourceNotFoundException(
                     "Venue not found with ID: " + id
             );
         }
@@ -58,27 +60,27 @@ public class VenueManagement {
     private void validateVenue(Venue venue) {
 
         if (venue == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Venue information is required."
             );
         }
 
         if (venue.getName() == null ||
                 venue.getName().isBlank()) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Venue name is required."
             );
         }
 
         if (venue.getLocation() == null ||
                 venue.getLocation().isBlank()) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Venue location is required."
             );
         }
 
         if (venue.getCapacity() <= 0) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Venue capacity must be greater than zero."
             );
         }
