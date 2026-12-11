@@ -1,3 +1,4 @@
+
 package com.nivethith.eventticketingsystem.application;
 
 import com.nivethith.eventticketingsystem.domain.Event;
@@ -8,6 +9,7 @@ import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class EventManagement {
@@ -64,6 +66,39 @@ public class EventManagement {
 
     public List<Event> findAllEvents() {
         return eventStore.findAll();
+    }
+
+    public List<Event> searchEvents(String query) {
+
+        if (query == null || query.isBlank()) {
+            throw new InvalidRequestException(
+                    "A search query is required."
+            );
+        }
+
+        String searchTerm = query.trim().toLowerCase();
+
+        return eventStore.findAll().stream()
+                .filter(event ->
+                        event.getName() != null &&
+                                event.getName().toLowerCase().contains(searchTerm)
+                )
+                .toList();
+    }
+
+    public EventSummary getEventSummary() {
+
+        List<Event> events = eventStore.findAll();
+
+        long totalVenues = events.stream()
+                .map(Event::getVenue)
+                .filter(Objects::nonNull)
+                .map(Venue::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .count();
+
+        return new EventSummary(events.size(), totalVenues);
     }
 
     public void deleteEvent(Long id) {

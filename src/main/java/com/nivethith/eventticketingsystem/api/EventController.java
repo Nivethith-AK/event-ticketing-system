@@ -1,6 +1,7 @@
 package com.nivethith.eventticketingsystem.api;
 
 import com.nivethith.eventticketingsystem.application.EventManagement;
+import com.nivethith.eventticketingsystem.application.EventSummary;
 import com.nivethith.eventticketingsystem.domain.Event;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +41,25 @@ public class EventController {
 
         return ResponseEntity.ok(
                 eventManagement.findAllEvents()
+        );
+    }
+
+    @Operation(summary = "Search events by name")
+    @GetMapping("/search")
+    public ResponseEntity<List<Event>> searchEvents(
+            @RequestParam String query
+    ) {
+        return ResponseEntity.ok(
+                eventManagement.searchEvents(query)
+        );
+    }
+
+    @Operation(summary = "Get event summary statistics")
+    @GetMapping("/summary")
+    public ResponseEntity<EventSummary> getEventSummary() {
+
+        return ResponseEntity.ok(
+                eventManagement.getEventSummary()
         );
     }
 
