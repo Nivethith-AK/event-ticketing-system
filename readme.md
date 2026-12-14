@@ -4,7 +4,7 @@
 
 The Event Ticketing Management System is a Java-based REST API developed as an individual coursework project for the Object Oriented Programming module (5COSC019W).
 
-The system manages events, venues, attendees, and ticket purchases. It provides functionality for managing event information, handling ticket bookings, and applying ticket pricing rules.
+The application manages events, venues, attendees, ticket purchases, and event waitlists. It demonstrates object-oriented programming principles, layered architecture, REST API development, exception handling, and automated testing.
 
 ## 2. Technologies Used
 
@@ -13,119 +13,230 @@ The system manages events, venues, attendees, and ticket purchases. It provides 
 - **Build Tool:** Maven
 - **API Documentation:** Swagger UI / OpenAPI
 - **Testing:** JUnit 5 and Mockito
-- **Data Storage:** In-memory Java Collections (Map)
+- **Data Storage:** In-memory Java Collections (HashMap)
+- **Dependency Management:** Maven
 
 ## 3. Main Features
 
-- Create, view, update, and delete events.
-- Manage venue information and seating capacity.
-- Manage attendee information.
-- Manage different ticket types.
+### Event Management
+- Create, retrieve, update, and delete events.
+- Search events by name.
+- Retrieve event summary statistics.
+- Associate events with venues.
+
+### Venue Management
+- Create, retrieve, update, and delete venues.
+- Maintain venue information and seating capacity.
+
+### Attendee Management
+- Register and manage attendee information.
+- Retrieve, update, and delete attendee records.
+
+### Ticket Management
+- Support Standard, VIP, and Concession ticket types.
 - Purchase tickets for events.
+- Retrieve tickets associated with an event.
+- Calculate ticket prices.
+- Cancel ticket purchases.
 - Prevent ticket sales from exceeding venue capacity.
-- Prevent ticket purchases for past events.
-- Apply early-bird ticket pricing.
-- Search and retrieve event information.
-- View tickets associated with an event.
+- Prevent purchases for past events.
 
-## 4. Ticket Types
+### Event Waitlist
+- Allow attendees to join the waitlist for sold-out events.
+- Prevent attendees from joining the same event waitlist more than once.
+- Validate event and attendee records before accepting a request.
 
-The system uses an object-oriented inheritance structure with an abstract `Ticket` class and the following subclasses:
+## 4. Object-Oriented Design
+
+The application uses an abstract `Ticket` class with three subclasses:
 
 - `StandardTicket`
 - `VipTicket`
 - `ConcessionTicket`
 
-Each ticket type can implement its own pricing behaviour.
+Each ticket type provides its own pricing behaviour through the ticket pricing design.
+
+The application also uses constructor injection, interfaces, encapsulation, inheritance, and polymorphism.
 
 ## 5. Early-Bird Pricing
 
-This project implements Variant A: Early-Bird Pricing.
+The application implements Variant A: Early-Bird Pricing.
 
-The system applies a discounted ticket price when a ticket is purchased within the configured early-bird period.
+A configurable pricing strategy applies discounted ticket prices during the early-bird period.
 
-The pricing rules are configurable through the application properties.
+The pricing implementation uses:
 
-## 6. Project Structure
+- `TicketPricingRule`
+- `EarlyBirdPricingRule`
+- `StandardPricingRule`
+- `PricingConfiguration`
 
-The application follows a layered architecture with project-specific package names.
+The active pricing strategy is configured through the application configuration.
+
+## 6. Application Architecture
+
+The application follows a layered architecture.
 
 ```text
-src/
-└── main/
-    ├── java/
-    │   └── com/nivethith/eventticketing/
-    │       ├── eventapi/
-    │       ├── ticketinglogic/
-    │       ├── eventdata/
-    │       ├── model/
-    │       ├── exception/
-    │       └── configuration/
-    └── resources/
-        └── application.properties
+com.nivethith.eventticketingsystem
+│
+├── api
+│   ├── EventController
+│   ├── VenueController
+│   ├── AttendeeController
+│   ├── TicketController
+│   └── WaitlistController
+│
+├── application
+│   ├── EventManagement
+│   ├── VenueManagement
+│   ├── AttendeeManagement
+│   ├── TicketPurchaseManagement
+│   ├── WaitlistManagement
+│   └── EventSummary
+│
+├── domain
+│   ├── Event
+│   ├── Venue
+│   ├── Attendee
+│   ├── Ticket
+│   ├── StandardTicket
+│   ├── VipTicket
+│   ├── ConcessionTicket
+│   └── WaitlistEntry
+│
+├── storage
+│   ├── EventStore
+│   ├── VenueStore
+│   ├── AttendeeStore
+│   ├── TicketStore
+│   ├── WaitlistStore
+│   └── In-memory implementations
+│
+├── pricing
+│   ├── TicketPricingRule
+│   ├── EarlyBirdPricingRule
+│   ├── StandardPricingRule
+│   └── PricingConfiguration
+│
+├── errors
+│   ├── BusinessRuleViolationException
+│   ├── InvalidRequestException
+│   ├── ResourceNotFoundException
+│   └── GlobalExceptionHandler
+│
+├── bootstrap
+│   └── DataInitializer
+│
+└── EventTicketingSystemApplication
 ```
 
 ### Package Responsibilities
 
-- **eventapi:** Handles REST API endpoints and HTTP requests.
-- **ticketinglogic:** Implements business operations and application rules.
-- **eventdata:** Manages in-memory repositories and data access.
-- **model:** Contains Event, Venue, Attendee, Ticket, and ticket subclasses.
-- **exception:** Contains custom exceptions and error handling.
-- **configuration:** Contains application and Spring configuration.
+- **api:** Handles HTTP requests and REST API endpoints.
+- **application:** Contains application services and business logic.
+- **domain:** Contains the core domain entities and ticket subclasses.
+- **storage:** Defines storage interfaces and in-memory repository implementations.
+- **pricing:** Contains configurable ticket pricing strategies.
+- **errors:** Handles application exceptions and API error responses.
+- **bootstrap:** Initialises sample application data.
 
-## 7. Running the Application
+## 7. Sample Data
+
+The application initialises sample records when it starts.
+
+The initial dataset includes:
+
+- 5 venues
+- 5 attendees
+- 5 events
+- 5 tickets
+
+The sample events are associated with venues, and the sample tickets are associated with events and attendees.
+
+## 8. Running the Application
 
 ### Prerequisites
 
 - Java Development Kit (JDK) 17 or later.
 - Maven Wrapper (included in the project).
 
-### Run using Maven Wrapper
+### Windows
 
-**Windows:**
-
-```bash
-mvnw.cmd spring-boot:run
+```powershell
+.\mvnw.cmd spring-boot:run
 ```
 
-**Linux / macOS:**
+### Linux / macOS
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-The application will run locally at:
+The application runs locally at:
 
 ```text
 http://localhost:8080
 ```
 
-## 8. API Documentation
+## 9. API Documentation
 
-Once the application is running, Swagger UI will be available at:
+Swagger UI is available at:
 
 ```text
 http://localhost:8080/swagger-ui/index.html
 ```
 
-## 9. Running Tests
+The API uses RESTful endpoints for managing events, venues, attendees, tickets, and waitlist entries.
 
-**Windows:**
+### Additional Event Endpoints
 
-```bash
-mvnw.cmd test
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/events/search?query=music` | Search events by name |
+| GET | `/api/events/summary` | Retrieve event summary statistics |
+
+### Event Waitlist Endpoint
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/waitlist/events/{eventId}/attendees/{attendeeId}` | Join a sold-out event's waitlist |
+
+## 10. Running Tests
+
+The project uses JUnit 5 and Mockito for automated testing.
+
+### Windows
+
+```powershell
+.\mvnw.cmd test
 ```
 
-**Linux / macOS:**
+### Linux / macOS
 
 ```bash
 ./mvnw test
 ```
 
-## 10. Data Storage
+To clean the previous build and execute all tests:
 
-The application uses in-memory repositories implemented with Java Maps. No external database is required.
+```powershell
+.\mvnw.cmd clean test
+```
 
-Sample records will be initialised when the application starts. Since the data is stored in memory, changes will not persist after the application is restarted.
+The project has successfully passed 44 automated tests at the current development stage.
 
+## 11. Data Storage
+
+The application uses in-memory repositories implemented using Java Maps.
+
+No external database is required. Sample data is initialised when the application starts. Since the data is stored in memory, changes are not persistent after the application is restarted.
+
+## 12. Project Information
+
+- **Module:** 5COSC019W – Object Oriented Programming
+- **Project:** Event Ticketing Management System
+- **Architecture:** Layered REST API
+- **Storage:** In-memory repositories
+- **Pricing Variant:** Variant A – Early-Bird Pricing
+- **Personal Extension:** Event Waitlist
