@@ -132,20 +132,24 @@ public class TicketPurchaseManagement {
 
     public List<Ticket> findTicketsByEvent(Long eventId) {
 
-        if (eventStore.findById(eventId).isEmpty()) {
-            throw new ResourceNotFoundException(
-                    "Event not found with ID: " + eventId
-            );
-        }
+        synchronized (ticketStore) {
+            if (eventStore.findById(eventId).isEmpty()) {
+                throw new ResourceNotFoundException(
+                        "Event not found with ID: " + eventId
+                );
+            }
 
-        return ticketStore.findByEventId(eventId);
+            return ticketStore.findByEventId(eventId);
+        }
     }
 
     public double calculateTicketPrice(Long ticketId) {
 
-        Ticket ticket = findTicketById(ticketId);
+        synchronized (ticketStore) {
+            Ticket ticket = findTicketById(ticketId);
 
-        return ticketPricingRule.calculatePrice(ticket);
+            return ticketPricingRule.calculatePrice(ticket);
+        }
     }
 
     public void cancelTicket(Long id) {
@@ -183,17 +187,19 @@ public class TicketPurchaseManagement {
                 .toList();
 
         for (WaitlistEntry entry : waitingEntries) {
-            if (entry.getId() != null) {
-                waitlistStore.deleteById(entry.getId());
-            }
-
             if (entry.getAttendee() == null || entry.getAttendee().getId() == null) {
+                if (entry.getId() != null) {
+                    waitlistStore.deleteById(entry.getId());
+                }
                 continue;
             }
 
             Optional<Attendee> eligibleAttendee = attendeeStore
                     .findById(entry.getAttendee().getId());
             if (eligibleAttendee.isEmpty()) {
+                if (entry.getId() != null) {
+                    waitlistStore.deleteById(entry.getId());
+                }
                 continue;
             }
 
@@ -201,6 +207,9 @@ public class TicketPurchaseManagement {
             ticket.setAttendee(eligibleAttendee.get());
             ticket.setPurchaseDate(now);
             ticketStore.save(ticket);
+            if (entry.getId() != null) {
+                waitlistStore.deleteById(entry.getId());
+            }
             return true;
         }
 

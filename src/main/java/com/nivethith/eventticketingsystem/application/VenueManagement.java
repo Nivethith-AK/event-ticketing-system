@@ -41,42 +41,47 @@ public class VenueManagement {
 
         validateVenue(venue);
 
-        venue.setId(null);
+        synchronized (ticketStore) {
+            venue.setId(null);
 
-        return venueStore.save(venue);
+            return venueStore.save(venue);
+        }
     }
 
     public Venue updateVenue(Long id, Venue updatedVenue) {
 
-        findVenueById(id);
         validateVenue(updatedVenue);
 
-        List<Event> hostedEvents = eventStore.findAll().stream()
-                .filter(event -> event.getVenue() != null
-                        && id.equals(event.getVenue().getId()))
-                .toList();
+        synchronized (ticketStore) {
+            findVenueById(id);
 
-        for (Event event : hostedEvents) {
-            if (event.getId() != null) {
-                int soldTickets = ticketStore.findByEventId(event.getId()).size();
-                if (updatedVenue.getCapacity() < soldTickets) {
-                    throw new BusinessRuleViolationException(
-                            "Venue capacity cannot be less than tickets already sold ("
-                                    + soldTickets + ") for event ID: " + event.getId()
-                    );
+            List<Event> hostedEvents = eventStore.findAll().stream()
+                    .filter(event -> event.getVenue() != null
+                            && id.equals(event.getVenue().getId()))
+                    .toList();
+
+            for (Event event : hostedEvents) {
+                if (event.getId() != null) {
+                    int soldTickets = ticketStore.findByEventId(event.getId()).size();
+                    if (updatedVenue.getCapacity() < soldTickets) {
+                        throw new BusinessRuleViolationException(
+                                "Venue capacity cannot be less than tickets already sold ("
+                                        + soldTickets + ") for event ID: " + event.getId()
+                        );
+                    }
                 }
             }
+
+            updatedVenue.setId(id);
+            Venue saved = venueStore.save(updatedVenue);
+
+            for (Event event : hostedEvents) {
+                event.setVenue(saved);
+                eventStore.save(event);
+            }
+
+            return saved;
         }
-
-        updatedVenue.setId(id);
-        Venue saved = venueStore.save(updatedVenue);
-
-        for (Event event : hostedEvents) {
-            event.setVenue(saved);
-            eventStore.save(event);
-        }
-
-        return saved;
     }
 
     public Venue findVenueById(Long id) {
@@ -95,22 +100,24 @@ public class VenueManagement {
 
     public void deleteVenue(Long id) {
 
-        if (venueStore.findById(id).isPresent()) {
-            boolean hasEvents = eventStore.findAll().stream()
-                    .anyMatch(event -> event.getVenue() != null
-                            && id.equals(event.getVenue().getId()));
+        synchronized (ticketStore) {
+            if (venueStore.findById(id).isPresent()) {
+                boolean hasEvents = eventStore.findAll().stream()
+                        .anyMatch(event -> event.getVenue() != null
+                                && id.equals(event.getVenue().getId()));
 
-            if (hasEvents) {
-                throw new BusinessRuleViolationException(
-                        "Cannot delete a venue that is assigned to existing events."
+                if (hasEvents) {
+                    throw new BusinessRuleViolationException(
+                            "Cannot delete a venue that is assigned to existing events."
+                    );
+                }
+            }
+
+            if (!venueStore.deleteById(id)) {
+                throw new ResourceNotFoundException(
+                        "Venue not found with ID: " + id
                 );
             }
-        }
-
-        if (!venueStore.deleteById(id)) {
-            throw new ResourceNotFoundException(
-                    "Venue not found with ID: " + id
-            );
         }
     }
 

@@ -57,12 +57,14 @@ public class EventManagement {
 
         validateEvent(event);
 
-        Venue venue = venueManagement.findVenueById(venueId);
+        synchronized (ticketStore) {
+            Venue venue = venueManagement.findVenueById(venueId);
 
-        event.setId(null);
-        event.setVenue(venue);
+            event.setId(null);
+            event.setVenue(venue);
 
-        return eventStore.save(event);
+            return eventStore.save(event);
+        }
     }
 
     public Event updateEvent(
@@ -71,35 +73,38 @@ public class EventManagement {
             Long venueId
     ) {
 
-        findEventById(id);
         validateEvent(updatedEvent);
 
-        Venue venue = venueManagement.findVenueById(venueId);
+        synchronized (ticketStore) {
+            findEventById(id);
 
-        int soldTickets = ticketStore.findByEventId(id).size();
-        if (soldTickets > venue.getCapacity()) {
-            throw new BusinessRuleViolationException(
-                    "Venue capacity (" + venue.getCapacity()
-                            + ") is less than tickets already sold ("
-                            + soldTickets + ")."
-            );
+            Venue venue = venueManagement.findVenueById(venueId);
+
+            int soldTickets = ticketStore.findByEventId(id).size();
+            if (soldTickets > venue.getCapacity()) {
+                throw new BusinessRuleViolationException(
+                        "Venue capacity (" + venue.getCapacity()
+                                + ") is less than tickets already sold ("
+                                + soldTickets + ")."
+                );
+            }
+
+            updatedEvent.setId(id);
+            updatedEvent.setVenue(venue);
+
+            Event saved = eventStore.save(updatedEvent);
+
+            for (Ticket ticket : ticketStore.findByEventId(id)) {
+                ticket.setEvent(saved);
+                ticketStore.save(ticket);
+            }
+            for (WaitlistEntry entry : waitlistStore.findByEventId(id)) {
+                entry.setEvent(saved);
+                waitlistStore.save(entry);
+            }
+
+            return saved;
         }
-
-        updatedEvent.setId(id);
-        updatedEvent.setVenue(venue);
-
-        Event saved = eventStore.save(updatedEvent);
-
-        for (Ticket ticket : ticketStore.findByEventId(id)) {
-            ticket.setEvent(saved);
-            ticketStore.save(ticket);
-        }
-        for (WaitlistEntry entry : waitlistStore.findByEventId(id)) {
-            entry.setEvent(saved);
-            waitlistStore.save(entry);
-        }
-
-        return saved;
     }
 
     public Event findEventById(Long id) {
@@ -136,59 +141,63 @@ public class EventManagement {
 
     public EventSummary getEventSummary() {
 
-        List<Event> events = eventStore.findAll();
+        synchronized (ticketStore) {
+            List<Event> events = eventStore.findAll();
 
-        long totalVenues = events.stream()
-                .map(Event::getVenue)
-                .filter(Objects::nonNull)
-                .map(Venue::getId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .count();
+            long totalVenues = events.stream()
+                    .map(Event::getVenue)
+                    .filter(Objects::nonNull)
+                    .map(Venue::getId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .count();
 
-        long totalCapacity = events.stream()
-                .map(Event::getVenue)
-                .filter(Objects::nonNull)
-                .mapToLong(venue -> Math.max(0, venue.getCapacity()))
-                .sum();
+            long totalCapacity = events.stream()
+                    .map(Event::getVenue)
+                    .filter(Objects::nonNull)
+                    .mapToLong(venue -> Math.max(0, venue.getCapacity()))
+                    .sum();
 
-        long totalTicketsSold = events.stream()
-                .map(Event::getId)
-                .filter(Objects::nonNull)
-                .mapToLong(eventId -> ticketStore.findByEventId(eventId).size())
-                .sum();
+            long totalTicketsSold = events.stream()
+                    .map(Event::getId)
+                    .filter(Objects::nonNull)
+                    .mapToLong(eventId -> ticketStore.findByEventId(eventId).size())
+                    .sum();
 
-        long availableTickets = Math.max(0L, totalCapacity - totalTicketsSold);
+            long availableTickets = Math.max(0L, totalCapacity - totalTicketsSold);
 
-        return new EventSummary(
-                events.size(),
-                totalVenues,
-                totalCapacity,
-                totalTicketsSold,
-                availableTickets
-        );
+            return new EventSummary(
+                    events.size(),
+                    totalVenues,
+                    totalCapacity,
+                    totalTicketsSold,
+                    availableTickets
+            );
+        }
     }
 
     public void deleteEvent(Long id) {
 
-        if (eventStore.findById(id).isPresent()) {
-            if (!ticketStore.findByEventId(id).isEmpty()) {
-                throw new BusinessRuleViolationException(
-                        "Cannot delete an event that has active tickets."
-                );
-            }
+        synchronized (ticketStore) {
+            if (eventStore.findById(id).isPresent()) {
+                if (!ticketStore.findByEventId(id).isEmpty()) {
+                    throw new BusinessRuleViolationException(
+                            "Cannot delete an event that has active tickets."
+                    );
+                }
 
-            for (WaitlistEntry entry : waitlistStore.findByEventId(id)) {
-                if (entry.getId() != null) {
-                    waitlistStore.deleteById(entry.getId());
+                for (WaitlistEntry entry : waitlistStore.findByEventId(id)) {
+                    if (entry.getId() != null) {
+                        waitlistStore.deleteById(entry.getId());
+                    }
                 }
             }
-        }
 
-        if (!eventStore.deleteById(id)) {
-            throw new ResourceNotFoundException(
-                    "Event not found with ID: " + id
-            );
+            if (!eventStore.deleteById(id)) {
+                throw new ResourceNotFoundException(
+                        "Event not found with ID: " + id
+                );
+            }
         }
     }
 

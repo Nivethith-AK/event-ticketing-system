@@ -1,13 +1,21 @@
 package com.nivethith.eventticketingsystem.application;
 
+import com.nivethith.eventticketingsystem.domain.Attendee;
 import com.nivethith.eventticketingsystem.domain.Event;
 import com.nivethith.eventticketingsystem.domain.StandardTicket;
 import com.nivethith.eventticketingsystem.domain.Venue;
 import com.nivethith.eventticketingsystem.errors.BusinessRuleViolationException;
 import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
 import com.nivethith.eventticketingsystem.errors.ResourceNotFoundException;
+import com.nivethith.eventticketingsystem.storage.AttendeeStore;
 import com.nivethith.eventticketingsystem.storage.EventStore;
+import com.nivethith.eventticketingsystem.storage.InMemoryAttendeeStore;
+import com.nivethith.eventticketingsystem.storage.InMemoryEventStore;
+import com.nivethith.eventticketingsystem.storage.InMemoryTicketStore;
+import com.nivethith.eventticketingsystem.storage.InMemoryVenueStore;
+import com.nivethith.eventticketingsystem.storage.InMemoryWaitlistStore;
 import com.nivethith.eventticketingsystem.storage.TicketStore;
+import com.nivethith.eventticketingsystem.storage.VenueStore;
 import com.nivethith.eventticketingsystem.storage.WaitlistStore;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +27,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -190,5 +203,84 @@ class EventManagementTests {
         );
 
         verify(eventStore, never()).deleteById(any());
+    }
+
+    @Test
+    void shouldCoordinateDeleteEventAndTicketPurchaseConcurrently()
+            throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            for (int attempt = 0; attempt < 10; attempt++) {
+                VenueStore localVenueStore = new InMemoryVenueStore();
+                EventStore localEventStore = new InMemoryEventStore();
+                TicketStore localTicketStore = new InMemoryTicketStore();
+                AttendeeStore localAttendeeStore = new InMemoryAttendeeStore();
+                WaitlistStore localWaitlistStore = new InMemoryWaitlistStore();
+
+                VenueManagement localVenueMgmt = new VenueManagement(
+                        localVenueStore, localEventStore, localTicketStore);
+                EventManagement localEventMgmt = new EventManagement(
+                        localEventStore, localVenueMgmt, localTicketStore,
+                        localWaitlistStore, CLOCK);
+                TicketPurchaseManagement localTicketMgmt = new TicketPurchaseManagement(
+                        localTicketStore, localEventStore, localAttendeeStore,
+                        ticket -> ticket.calculatePrice(), CLOCK, localWaitlistStore);
+
+                Venue venue = localVenueMgmt.createVenue(
+                        new Venue(null, "Hall", "Colombo", 10));
+                Event createdEvent = localEventMgmt.createEvent(
+                        new Event(null, "Concert", "Music",
+                                FIXED_NOW.plusDays(15), null),
+                        venue.getId());
+                Attendee attendee = localAttendeeStore.save(
+                        new Attendee(null, "Buyer", "buyer@example.com"));
+
+                CountDownLatch ready = new CountDownLatch(2);
+                CountDownLatch start = new CountDownLatch(1);
+
+                Future<Boolean> purchase = executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timeout");
+                    }
+                    try {
+                        localTicketMgmt.purchaseTicket(
+                                createdEvent.getId(), attendee.getId(),
+                                new StandardTicket(null, null, null, 1000, null));
+                        return true;
+                    } catch (ResourceNotFoundException ex) {
+                        return false;
+                    }
+                });
+
+                Future<Boolean> deleteEvent = executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timeout");
+                    }
+                    try {
+                        localEventMgmt.deleteEvent(createdEvent.getId());
+                        return true;
+                    } catch (BusinessRuleViolationException ex) {
+                        return false;
+                    }
+                });
+
+                assertTrue(ready.await(5, TimeUnit.SECONDS));
+                start.countDown();
+
+                boolean bought = purchase.get(5, TimeUnit.SECONDS);
+                boolean deleted = deleteEvent.get(5, TimeUnit.SECONDS);
+
+                assertEquals(1, (bought ? 1 : 0) + (deleted ? 1 : 0));
+                if (bought) {
+                    assertTrue(localEventStore.findById(createdEvent.getId()).isPresent());
+                } else {
+                    assertTrue(localTicketStore.findByEventId(createdEvent.getId()).isEmpty());
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+        }
     }
 }

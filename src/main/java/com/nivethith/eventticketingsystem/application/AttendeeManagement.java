@@ -44,12 +44,15 @@ public class AttendeeManagement {
     public Attendee registerAttendee(Attendee attendee) {
 
         validateAttendee(attendee);
-        ensureEmailUnique(attendee.getEmail(), null);
 
-        attendee.setId(null);
-        attendee.setEmail(attendee.getEmail().trim());
+        synchronized (ticketStore) {
+            ensureEmailUnique(attendee.getEmail(), null);
 
-        return attendeeStore.save(attendee);
+            attendee.setId(null);
+            attendee.setEmail(attendee.getEmail().trim());
+
+            return attendeeStore.save(attendee);
+        }
     }
 
     public Attendee updateAttendee(
@@ -57,31 +60,34 @@ public class AttendeeManagement {
             Attendee updatedAttendee
     ) {
 
-        findAttendeeById(id);
         validateAttendee(updatedAttendee);
-        ensureEmailUnique(updatedAttendee.getEmail(), id);
 
-        updatedAttendee.setId(id);
-        updatedAttendee.setEmail(updatedAttendee.getEmail().trim());
+        synchronized (ticketStore) {
+            findAttendeeById(id);
+            ensureEmailUnique(updatedAttendee.getEmail(), id);
 
-        Attendee saved = attendeeStore.save(updatedAttendee);
+            updatedAttendee.setId(id);
+            updatedAttendee.setEmail(updatedAttendee.getEmail().trim());
 
-        for (Ticket ticket : ticketStore.findAll()) {
-            if (ticket.getAttendee() != null
-                    && id.equals(ticket.getAttendee().getId())) {
-                ticket.setAttendee(saved);
-                ticketStore.save(ticket);
+            Attendee saved = attendeeStore.save(updatedAttendee);
+
+            for (Ticket ticket : ticketStore.findAll()) {
+                if (ticket.getAttendee() != null
+                        && id.equals(ticket.getAttendee().getId())) {
+                    ticket.setAttendee(saved);
+                    ticketStore.save(ticket);
+                }
             }
-        }
-        for (WaitlistEntry entry : waitlistStore.findAll()) {
-            if (entry.getAttendee() != null
-                    && id.equals(entry.getAttendee().getId())) {
-                entry.setAttendee(saved);
-                waitlistStore.save(entry);
+            for (WaitlistEntry entry : waitlistStore.findAll()) {
+                if (entry.getAttendee() != null
+                        && id.equals(entry.getAttendee().getId())) {
+                    entry.setAttendee(saved);
+                    waitlistStore.save(entry);
+                }
             }
-        }
 
-        return saved;
+            return saved;
+        }
     }
 
     public Attendee findAttendeeById(Long id) {
@@ -100,30 +106,32 @@ public class AttendeeManagement {
 
     public void deleteAttendee(Long id) {
 
-        if (attendeeStore.findById(id).isPresent()) {
-            boolean hasTickets = ticketStore.findAll().stream()
-                    .anyMatch(ticket -> ticket.getAttendee() != null
-                            && id.equals(ticket.getAttendee().getId()));
+        synchronized (ticketStore) {
+            if (attendeeStore.findById(id).isPresent()) {
+                boolean hasTickets = ticketStore.findAll().stream()
+                        .anyMatch(ticket -> ticket.getAttendee() != null
+                                && id.equals(ticket.getAttendee().getId()));
 
-            if (hasTickets) {
-                throw new BusinessRuleViolationException(
-                        "Cannot delete an attendee who holds active tickets."
-                );
-            }
+                if (hasTickets) {
+                    throw new BusinessRuleViolationException(
+                            "Cannot delete an attendee who holds active tickets."
+                    );
+                }
 
-            for (WaitlistEntry entry : waitlistStore.findAll()) {
-                if (entry.getAttendee() != null
-                        && id.equals(entry.getAttendee().getId())
-                        && entry.getId() != null) {
-                    waitlistStore.deleteById(entry.getId());
+                for (WaitlistEntry entry : waitlistStore.findAll()) {
+                    if (entry.getAttendee() != null
+                            && id.equals(entry.getAttendee().getId())
+                            && entry.getId() != null) {
+                        waitlistStore.deleteById(entry.getId());
+                    }
                 }
             }
-        }
 
-        if (!attendeeStore.deleteById(id)) {
-            throw new ResourceNotFoundException(
-                    "Attendee not found with ID: " + id
-            );
+            if (!attendeeStore.deleteById(id)) {
+                throw new ResourceNotFoundException(
+                        "Attendee not found with ID: " + id
+                );
+            }
         }
     }
 

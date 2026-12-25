@@ -505,4 +505,152 @@ class TicketPurchaseManagementTests {
         // After promotion at FIXED_NOW, allocation is 10 days before event -> regular VIP price applies (1500)
         assertEquals(1500.0, realManagement.calculateTicketPrice(vipTicket.getId()), 0.001);
     }
+
+    @Test
+    void shouldPromoteLowestIdFirstWhenWaitlistTimestampsAreEqual() {
+        InMemoryEventStore realEventStore = new InMemoryEventStore();
+        InMemoryAttendeeStore realAttendeeStore = new InMemoryAttendeeStore();
+        InMemoryTicketStore realTicketStore = new InMemoryTicketStore();
+        InMemoryWaitlistStore realWaitlistStore = new InMemoryWaitlistStore();
+
+        Venue realVenue = new Venue(1L, "Hall", "Colombo", 1);
+        Event realEvent = realEventStore.save(
+                new Event(null, "Summit", "Talks",
+                        FIXED_NOW.plusDays(20), realVenue)
+        );
+        Attendee buyer = realAttendeeStore.save(
+                new Attendee(null, "Buyer", "buyer@example.com")
+        );
+        Attendee firstInLine = realAttendeeStore.save(
+                new Attendee(null, "First", "first@example.com")
+        );
+        Attendee secondInLine = realAttendeeStore.save(
+                new Attendee(null, "Second", "second@example.com")
+        );
+
+        Ticket standardTicket = realTicketStore.save(
+                new StandardTicket(null, realEvent, buyer, 1000.0,
+                        FIXED_NOW.minusDays(1))
+        );
+
+        LocalDateTime sameTime = FIXED_NOW.minusHours(2);
+        WaitlistEntry entry1 = realWaitlistStore.save(
+                new WaitlistEntry(null, realEvent, firstInLine, sameTime)
+        );
+        WaitlistEntry entry2 = realWaitlistStore.save(
+                new WaitlistEntry(null, realEvent, secondInLine, sameTime)
+        );
+
+        TicketPurchaseManagement realManagement = new TicketPurchaseManagement(
+                realTicketStore,
+                realEventStore,
+                realAttendeeStore,
+                Ticket::calculatePrice,
+                clock,
+                realWaitlistStore
+        );
+
+        realManagement.cancelTicket(standardTicket.getId());
+
+        Ticket reassigned = realTicketStore.findById(standardTicket.getId())
+                .orElseThrow();
+        assertEquals(firstInLine.getId(), reassigned.getAttendee().getId());
+        assertTrue(realWaitlistStore.findById(entry1.getId()).isEmpty());
+        assertTrue(realWaitlistStore.findById(entry2.getId()).isPresent());
+    }
+
+    @Test
+    void shouldCoordinateCancelAndJoinWaitlistConcurrently() throws Exception {
+        InMemoryEventStore realEventStore = new InMemoryEventStore();
+        InMemoryAttendeeStore realAttendeeStore = new InMemoryAttendeeStore();
+        InMemoryTicketStore realTicketStore = new InMemoryTicketStore();
+        InMemoryWaitlistStore realWaitlistStore = new InMemoryWaitlistStore();
+
+        Venue realVenue = new Venue(1L, "Hall", "Colombo", 1);
+        Event realEvent = realEventStore.save(
+                new Event(null, "Concert", "Live",
+                        FIXED_NOW.plusDays(20), realVenue)
+        );
+        Attendee originalBuyer = realAttendeeStore.save(
+                new Attendee(null, "Original", "orig@example.com")
+        );
+        Attendee waitingBuyer = realAttendeeStore.save(
+                new Attendee(null, "Waiter 1", "w1@example.com")
+        );
+        Attendee concurrentJoiner = realAttendeeStore.save(
+                new Attendee(null, "Waiter 2", "w2@example.com")
+        );
+
+        Ticket ticket = realTicketStore.save(
+                new StandardTicket(null, realEvent, originalBuyer, 1000.0,
+                        FIXED_NOW.minusDays(1))
+        );
+        realWaitlistStore.save(
+                new WaitlistEntry(null, realEvent, waitingBuyer,
+                        FIXED_NOW.minusHours(3))
+        );
+
+        TicketPurchaseManagement realTicketMgmt = new TicketPurchaseManagement(
+                realTicketStore,
+                realEventStore,
+                realAttendeeStore,
+                Ticket::calculatePrice,
+                clock,
+                realWaitlistStore
+        );
+        WaitlistManagement realWaitlistMgmt = new WaitlistManagement(
+                realEventStore,
+                realAttendeeStore,
+                realTicketStore,
+                realWaitlistStore,
+                clock
+        );
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<?> cancelFuture = executor.submit(() -> {
+                ready.countDown();
+                try {
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timeout");
+                    }
+                    realTicketMgmt.cancelTicket(ticket.getId());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+            });
+
+            Future<Boolean> joinFuture = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timeout");
+                }
+                realWaitlistMgmt.joinWaitlist(
+                        realEvent.getId(), concurrentJoiner.getId());
+                return true;
+            });
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+
+            cancelFuture.get(5, TimeUnit.SECONDS);
+            assertTrue(joinFuture.get(5, TimeUnit.SECONDS));
+
+            // Event stays sold out (capacity 1) with waitingBuyer promoted and concurrentJoiner waiting.
+            assertEquals(1, realTicketStore.findByEventId(realEvent.getId()).size());
+            assertEquals(waitingBuyer.getId(),
+                    realTicketStore.findById(ticket.getId()).orElseThrow()
+                            .getAttendee().getId());
+            assertEquals(1, realWaitlistStore.findByEventId(realEvent.getId()).size());
+            assertEquals(concurrentJoiner.getId(),
+                    realWaitlistStore.findByEventId(realEvent.getId()).get(0)
+                            .getAttendee().getId());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
 }

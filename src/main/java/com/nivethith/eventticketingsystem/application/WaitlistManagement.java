@@ -114,14 +114,16 @@ public class WaitlistManagement {
     }
 
     public List<WaitlistEntry> findWaitlistByEvent(Long eventId) {
-        if (eventStore.findById(eventId).isEmpty()) {
-            throw new ResourceNotFoundException(
-                    "Event not found with ID: " + eventId);
-        }
+        synchronized (ticketStore) {
+            if (eventStore.findById(eventId).isEmpty()) {
+                throw new ResourceNotFoundException(
+                        "Event not found with ID: " + eventId);
+            }
 
-        return waitlistStore.findByEventId(eventId).stream()
-                .sorted(FIFO_ORDER)
-                .toList();
+            return waitlistStore.findByEventId(eventId).stream()
+                    .sorted(FIFO_ORDER)
+                    .toList();
+        }
     }
 
     public void removeWaitlistEntry(Long id) {
