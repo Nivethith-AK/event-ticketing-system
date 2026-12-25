@@ -1,12 +1,14 @@
+
 package com.nivethith.eventticketingsystem.pricing;
 
 import com.nivethith.eventticketingsystem.domain.Ticket;
+import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
 @Component
@@ -27,6 +29,20 @@ public class EarlyBirdPricingRule implements TicketPricingRule {
             @Value("${ticket.pricing.early-bird.discount-percentage:10}")
             double discountPercentage
     ) {
+        if (daysBeforeEvent < 0) {
+            throw new IllegalArgumentException(
+                    "Early-bird days-before-event must not be negative."
+            );
+        }
+
+        if (!Double.isFinite(discountPercentage) ||
+                discountPercentage < 0 ||
+                discountPercentage > 100) {
+            throw new IllegalArgumentException(
+                    "Early-bird discount percentage must be between 0 and 100."
+            );
+        }
+
         this.clock = clock;
         this.daysBeforeEvent = daysBeforeEvent;
         this.discountPercentage = discountPercentage;
@@ -35,6 +51,12 @@ public class EarlyBirdPricingRule implements TicketPricingRule {
     @Override
     public double calculatePrice(Ticket ticket) {
 
+        if (ticket == null) {
+            throw new InvalidRequestException(
+                    "Ticket information is required."
+            );
+        }
+
         double regularPrice = ticket.calculatePrice();
 
         if (ticket.getEvent() == null ||
@@ -42,15 +64,17 @@ public class EarlyBirdPricingRule implements TicketPricingRule {
             return regularPrice;
         }
 
-        LocalDateTime purchaseDate = ticket.getPurchaseDate();
+        LocalDate purchaseDate = ticket.getPurchaseDate() == null
+                ? LocalDate.now(clock)
+                : ticket.getPurchaseDate().toLocalDate();
 
-        if (purchaseDate == null) {
-            purchaseDate = LocalDateTime.now(clock);
-        }
+        LocalDate eventDate = ticket.getEvent()
+                .getEventDate()
+                .toLocalDate();
 
         long daysUntilEvent = ChronoUnit.DAYS.between(
                 purchaseDate,
-                ticket.getEvent().getEventDate()
+                eventDate
         );
 
         if (daysUntilEvent >= daysBeforeEvent) {

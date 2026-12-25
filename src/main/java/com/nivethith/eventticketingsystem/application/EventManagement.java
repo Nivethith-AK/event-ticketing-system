@@ -2,12 +2,22 @@
 package com.nivethith.eventticketingsystem.application;
 
 import com.nivethith.eventticketingsystem.domain.Event;
+import com.nivethith.eventticketingsystem.domain.Ticket;
 import com.nivethith.eventticketingsystem.domain.Venue;
-import com.nivethith.eventticketingsystem.storage.EventStore;
-import com.nivethith.eventticketingsystem.errors.ResourceNotFoundException;
+import com.nivethith.eventticketingsystem.domain.WaitlistEntry;
+import com.nivethith.eventticketingsystem.errors.BusinessRuleViolationException;
 import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
+import com.nivethith.eventticketingsystem.errors.ResourceNotFoundException;
+import com.nivethith.eventticketingsystem.storage.EventStore;
+import com.nivethith.eventticketingsystem.storage.InMemoryTicketStore;
+import com.nivethith.eventticketingsystem.storage.InMemoryWaitlistStore;
+import com.nivethith.eventticketingsystem.storage.TicketStore;
+import com.nivethith.eventticketingsystem.storage.WaitlistStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -16,13 +26,31 @@ public class EventManagement {
 
     private final EventStore eventStore;
     private final VenueManagement venueManagement;
+    private final TicketStore ticketStore;
+    private final WaitlistStore waitlistStore;
+    private final Clock clock;
 
     public EventManagement(
             EventStore eventStore,
             VenueManagement venueManagement
     ) {
+        this(eventStore, venueManagement, new InMemoryTicketStore(),
+                new InMemoryWaitlistStore(), Clock.systemDefaultZone());
+    }
+
+    @Autowired
+    public EventManagement(
+            EventStore eventStore,
+            VenueManagement venueManagement,
+            TicketStore ticketStore,
+            WaitlistStore waitlistStore,
+            Clock clock
+    ) {
         this.eventStore = eventStore;
         this.venueManagement = venueManagement;
+        this.ticketStore = ticketStore;
+        this.waitlistStore = waitlistStore;
+        this.clock = clock;
     }
 
     public Event createEvent(Event event, Long venueId) {
@@ -48,10 +76,30 @@ public class EventManagement {
 
         Venue venue = venueManagement.findVenueById(venueId);
 
+        int soldTickets = ticketStore.findByEventId(id).size();
+        if (soldTickets > venue.getCapacity()) {
+            throw new BusinessRuleViolationException(
+                    "Venue capacity (" + venue.getCapacity()
+                            + ") is less than tickets already sold ("
+                            + soldTickets + ")."
+            );
+        }
+
         updatedEvent.setId(id);
         updatedEvent.setVenue(venue);
 
-        return eventStore.save(updatedEvent);
+        Event saved = eventStore.save(updatedEvent);
+
+        for (Ticket ticket : ticketStore.findByEventId(id)) {
+            ticket.setEvent(saved);
+            ticketStore.save(ticket);
+        }
+        for (WaitlistEntry entry : waitlistStore.findByEventId(id)) {
+            entry.setEvent(saved);
+            waitlistStore.save(entry);
+        }
+
+        return saved;
     }
 
     public Event findEventById(Long id) {
@@ -98,10 +146,44 @@ public class EventManagement {
                 .distinct()
                 .count();
 
-        return new EventSummary(events.size(), totalVenues);
+        long totalCapacity = events.stream()
+                .map(Event::getVenue)
+                .filter(Objects::nonNull)
+                .mapToLong(venue -> Math.max(0, venue.getCapacity()))
+                .sum();
+
+        long totalTicketsSold = events.stream()
+                .map(Event::getId)
+                .filter(Objects::nonNull)
+                .mapToLong(eventId -> ticketStore.findByEventId(eventId).size())
+                .sum();
+
+        long availableTickets = Math.max(0L, totalCapacity - totalTicketsSold);
+
+        return new EventSummary(
+                events.size(),
+                totalVenues,
+                totalCapacity,
+                totalTicketsSold,
+                availableTickets
+        );
     }
 
     public void deleteEvent(Long id) {
+
+        if (eventStore.findById(id).isPresent()) {
+            if (!ticketStore.findByEventId(id).isEmpty()) {
+                throw new BusinessRuleViolationException(
+                        "Cannot delete an event that has active tickets."
+                );
+            }
+
+            for (WaitlistEntry entry : waitlistStore.findByEventId(id)) {
+                if (entry.getId() != null) {
+                    waitlistStore.deleteById(entry.getId());
+                }
+            }
+        }
 
         if (!eventStore.deleteById(id)) {
             throw new ResourceNotFoundException(
@@ -128,6 +210,12 @@ public class EventManagement {
         if (event.getEventDate() == null) {
             throw new InvalidRequestException(
                     "Event date is required."
+            );
+        }
+
+        if (event.getEventDate().isBefore(LocalDateTime.now(clock))) {
+            throw new BusinessRuleViolationException(
+                    "Event date cannot be in the past."
             );
         }
     }

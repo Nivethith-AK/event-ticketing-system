@@ -43,7 +43,9 @@ The application manages events, venues, attendees, ticket purchases, and event w
 
 ### Event Waitlist
 - Allow attendees to join the waitlist for sold-out events.
-- Prevent attendees from joining the same event waitlist more than once.
+- Retrieve waitlist entries for an event in FIFO order and remove waitlist entries.
+- Automatically promote the earliest eligible waitlisted attendee when a ticket is cancelled, preserving the ticket subtype and base price while updating the attendee and allocation date (or deleting the ticket if no eligible attendee is waiting).
+- Prevent attendees from joining the same event waitlist more than once or joining for past events.
 - Validate event and attendee records before accepting a request.
 
 ## 4. Object-Oriented Design
@@ -63,6 +65,10 @@ The application also uses constructor injection, interfaces, encapsulation, inhe
 The application implements Variant A: Early-Bird Pricing.
 
 A configurable pricing strategy applies discounted ticket prices during the early-bird period.
+
+The checked-in settings select `early-bird`, with a 30-day threshold and a 10% discount.
+Set `ticket.pricing.variant=standard` to switch to the standard rule. The early-bird
+threshold must not be negative and the discount percentage must be between 0 and 100.
 
 The pricing implementation uses:
 
@@ -189,18 +195,41 @@ http://localhost:8080/swagger-ui/index.html
 
 The API uses RESTful endpoints for managing events, venues, attendees, tickets, and waitlist entries.
 
-### Additional Event Endpoints
+### Endpoint reference
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/events/search?query=music` | Search events by name |
-| GET | `/api/events/summary` | Retrieve event summary statistics |
+| POST | `/api/events?venueId={venueId}` | Create an event |
+| GET | `/api/events` | List events |
+| GET | `/api/events/{id}` | Get an event |
+| PUT | `/api/events/{id}?venueId={venueId}` | Update an event |
+| DELETE | `/api/events/{id}` | Delete an event |
+| GET | `/api/events/search?query={text}` | Search event names |
+| GET | `/api/events/summary` | Count events, distinct venues, capacity, sold and available tickets |
+| POST | `/api/venues` | Create a venue |
+| GET | `/api/venues` | List venues |
+| GET | `/api/venues/{id}` | Get a venue |
+| PUT | `/api/venues/{id}` | Update a venue |
+| DELETE | `/api/venues/{id}` | Delete a venue |
+| POST | `/api/attendees` | Register an attendee |
+| GET | `/api/attendees` | List attendees |
+| GET | `/api/attendees/{id}` | Get an attendee |
+| PUT | `/api/attendees/{id}` | Update an attendee |
+| DELETE | `/api/attendees/{id}` | Delete an attendee |
+| POST | `/api/tickets/events/{eventId}/attendees/{attendeeId}` | Purchase a ticket |
+| GET | `/api/tickets` | List tickets |
+| GET | `/api/tickets/{id}` | Get a ticket |
+| GET | `/api/tickets/events/{eventId}` | List tickets for an event |
+| GET | `/api/tickets/{id}/price` | Calculate ticket price |
+| DELETE | `/api/tickets/{id}` | Cancel a ticket (promotes earliest eligible waitlisted attendee if present) |
+| POST | `/api/waitlist/events/{eventId}/attendees/{attendeeId}` | Join a sold-out event waitlist |
+| GET | `/api/waitlist/events/{eventId}` | List ordered waitlist entries for an event |
+| DELETE | `/api/waitlist/{id}` | Remove a waitlist entry |
 
-### Event Waitlist Endpoint
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/waitlist/events/{eventId}/attendees/{attendeeId}` | Join a sold-out event's waitlist |
+Custom errors use a JSON object with `timestamp`, `status`, `error` and `message`.
+Missing resources return 404, invalid requests return 400, unsupported HTTP methods
+return 405, and business-rule conflicts return 409. Malformed JSON and missing/invalid
+query parameters also return 400 in this format.
 
 ## 10. Running Tests
 
@@ -224,7 +253,10 @@ To clean the previous build and execute all tests:
 .\mvnw.cmd clean test
 ```
 
-The project has successfully passed 44 automated tests at the current development stage.
+Run the test command above to verify the current source and see the authoritative test
+count. Existing test reports are build output and may not match uncommitted source.
+The latest local run completed with 95 tests passing, 0 failures and 0 skipped. The
+project compiler targets Java 17; that run used JDK 27.
 
 ## 11. Data Storage
 
@@ -240,3 +272,4 @@ No external database is required. Sample data is initialised when the applicatio
 - **Storage:** In-memory repositories
 - **Pricing Variant:** Variant A – Early-Bird Pricing
 - **Personal Extension:** Event Waitlist
+- **AI assistance declaration:** [AI_USAGE.md](AI_USAGE.md)

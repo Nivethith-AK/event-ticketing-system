@@ -17,7 +17,7 @@ public class InMemoryEventStore implements EventStore {
     private long nextId = 1;
 
     @Override
-    public Event save(Event event) {
+    public synchronized Event save(Event event) {
 
         if (event.getId() == null) {
             event.setId(nextId++);
@@ -31,17 +31,17 @@ public class InMemoryEventStore implements EventStore {
     }
 
     @Override
-    public Optional<Event> findById(Long id) {
+    public synchronized Optional<Event> findById(Long id) {
         return Optional.ofNullable(events.get(id));
     }
 
     @Override
-    public List<Event> findAll() {
+    public synchronized List<Event> findAll() {
         return new ArrayList<>(events.values());
     }
 
     @Override
-    public boolean deleteById(Long id) {
+    public synchronized boolean deleteById(Long id) {
         return events.remove(id) != null;
     }
 }

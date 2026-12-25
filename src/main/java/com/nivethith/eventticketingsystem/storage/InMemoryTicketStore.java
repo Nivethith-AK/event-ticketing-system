@@ -18,7 +18,7 @@ public class InMemoryTicketStore implements TicketStore {
     private long nextId = 1;
 
     @Override
-    public Ticket save(Ticket ticket) {
+    public synchronized Ticket save(Ticket ticket) {
 
         if (ticket.getId() == null) {
             ticket.setId(nextId++);
@@ -32,27 +32,28 @@ public class InMemoryTicketStore implements TicketStore {
     }
 
     @Override
-    public Optional<Ticket> findById(Long id) {
+    public synchronized Optional<Ticket> findById(Long id) {
         return Optional.ofNullable(tickets.get(id));
     }
 
     @Override
-    public List<Ticket> findAll() {
+    public synchronized List<Ticket> findAll() {
         return new ArrayList<>(tickets.values());
     }
 
     @Override
-    public boolean deleteById(Long id) {
+    public synchronized boolean deleteById(Long id) {
         return tickets.remove(id) != null;
     }
 
     @Override
-    public List<Ticket> findByEventId(Long eventId) {
+    public synchronized List<Ticket> findByEventId(Long eventId) {
 
         return tickets.values()
                 .stream()
-                .filter(ticket -> ticket.getEvent() != null)
-                .filter(ticket -> ticket.getEvent().getId().equals(eventId))
+                .filter(ticket -> ticket.getEvent() != null
+                        && ticket.getEvent().getId() != null
+                        && ticket.getEvent().getId().equals(eventId))
                 .collect(Collectors.toList());
     }
 }

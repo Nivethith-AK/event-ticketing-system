@@ -1,14 +1,20 @@
 package com.nivethith.eventticketingsystem.application;
 
 import com.nivethith.eventticketingsystem.domain.Event;
+import com.nivethith.eventticketingsystem.domain.StandardTicket;
 import com.nivethith.eventticketingsystem.domain.Venue;
 import com.nivethith.eventticketingsystem.errors.InvalidRequestException;
 import com.nivethith.eventticketingsystem.storage.EventStore;
+import com.nivethith.eventticketingsystem.storage.TicketStore;
+import com.nivethith.eventticketingsystem.storage.WaitlistStore;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,6 +25,8 @@ class EventSearchSummaryTests {
     private EventStore eventStore;
     private EventManagement eventManagement;
     private VenueManagement venueManagement;
+    private TicketStore ticketStore;
+    private WaitlistStore waitlistStore;
 
     private List<Event> events;
 
@@ -27,10 +35,20 @@ class EventSearchSummaryTests {
 
         eventStore = mock(EventStore.class);
         venueManagement = mock(VenueManagement.class);
+        ticketStore = mock(TicketStore.class);
+        waitlistStore = mock(WaitlistStore.class);
+
+        Clock clock = Clock.fixed(
+                Instant.parse("2026-12-11T10:00:00Z"),
+                ZoneOffset.UTC
+        );
 
         eventManagement = new EventManagement(
                 eventStore,
-                venueManagement
+                venueManagement,
+                ticketStore,
+                waitlistStore,
+                clock
         );
 
         Venue venue1 = new Venue(1L, "Main Hall", "Colombo", 500);
@@ -77,11 +95,18 @@ class EventSearchSummaryTests {
     void shouldReturnCorrectEventSummary() {
 
         when(eventStore.findAll()).thenReturn(events);
+        when(ticketStore.findByEventId(1L))
+                .thenReturn(List.of(new StandardTicket(), new StandardTicket()));
+        when(ticketStore.findByEventId(2L)).thenReturn(List.of(new StandardTicket()));
+        when(ticketStore.findByEventId(3L)).thenReturn(List.of());
 
         EventSummary summary =
                 eventManagement.getEventSummary();
 
         assertEquals(3, summary.totalEvents());
         assertEquals(2, summary.totalVenues());
+        assertEquals(2000, summary.totalCapacity());
+        assertEquals(3, summary.totalTicketsSold());
+        assertEquals(1997, summary.availableTickets());
     }
 }

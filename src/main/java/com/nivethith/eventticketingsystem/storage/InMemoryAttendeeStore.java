@@ -17,7 +17,7 @@ public class InMemoryAttendeeStore implements AttendeeStore {
     private long nextId = 1;
 
     @Override
-    public Attendee save(Attendee attendee) {
+    public synchronized Attendee save(Attendee attendee) {
 
         if (attendee.getId() == null) {
             attendee.setId(nextId++);
@@ -31,17 +31,17 @@ public class InMemoryAttendeeStore implements AttendeeStore {
     }
 
     @Override
-    public Optional<Attendee> findById(Long id) {
+    public synchronized Optional<Attendee> findById(Long id) {
         return Optional.ofNullable(attendees.get(id));
     }
 
     @Override
-    public List<Attendee> findAll() {
+    public synchronized List<Attendee> findAll() {
         return new ArrayList<>(attendees.values());
     }
 
     @Override
-    public boolean deleteById(Long id) {
+    public synchronized boolean deleteById(Long id) {
         return attendees.remove(id) != null;
     }
 }

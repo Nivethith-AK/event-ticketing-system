@@ -17,7 +17,7 @@ public class InMemoryVenueStore implements VenueStore {
     private long nextId = 1;
 
     @Override
-    public Venue save(Venue venue) {
+    public synchronized Venue save(Venue venue) {
 
         if (venue.getId() == null) {
             venue.setId(nextId++);
@@ -31,17 +31,17 @@ public class InMemoryVenueStore implements VenueStore {
     }
 
     @Override
-    public Optional<Venue> findById(Long id) {
+    public synchronized Optional<Venue> findById(Long id) {
         return Optional.ofNullable(venues.get(id));
     }
 
     @Override
-    public List<Venue> findAll() {
+    public synchronized List<Venue> findAll() {
         return new ArrayList<>(venues.values());
     }
 
     @Override
-    public boolean deleteById(Long id) {
+    public synchronized boolean deleteById(Long id) {
         return venues.remove(id) != null;
     }
 }
